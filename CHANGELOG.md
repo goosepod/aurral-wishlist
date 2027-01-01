@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Add automatic, Aurral-managed and external completion modes.
+- Verify album files against the selected source and show where the album was completed.
+- Recheck tracked albums after a mode change without sending new requests.
+
 ## 0.2.0
 
 - Keep submissions and partial downloads active until all tracks are verified in Main.

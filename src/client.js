@@ -90,7 +90,7 @@ export function client(db, api, settings = {}) {
         "&fmt=json",
       {
         "User-Agent":
-          "AurralWishlist/0.2.0 (https://github.com/goosepod/aurral-wishlist)",
+          "AurralWishlist/0.3.0 (https://github.com/goosepod/aurral-wishlist)",
       },
     );
   }
@@ -133,12 +133,23 @@ export function client(db, api, settings = {}) {
       body,
     );
   }
-  async function countMain(album, e, release) {
+  async function completionSource() {
+    const mode = settings.completion || "auto";
+    if (mode === "aurral") return { source: "aurral" };
+    if (!["auto", "readonly"].includes(mode))
+      throw new Problem("Unknown album completion setting", "review");
     const config = await local("/library/files/read-only-folders");
     const folders = config.folders;
     const root = String(settings.mainFolder || "")
       .trim()
       .replace(/\/+$/, "");
+    if (
+      mode === "auto" &&
+      !root &&
+      Array.isArray(folders) &&
+      folders.length === 0
+    )
+      return { source: "aurral", scanning: config.scanning };
     if (
       !Array.isArray(folders) ||
       folders.length !== 1 ||
@@ -151,12 +162,16 @@ export function client(db, api, settings = {}) {
         "Cannot verify Main · check the sole read-only library folder",
         "review",
       );
-    if (config.scanning) return null;
+    return { source: "readonly", scanning: config.scanning };
+  }
+  async function countFiles(album, e, release, source) {
     const id = String(album.libraryAlbumId);
     const tracks = new Set();
     for (let page = 1; page <= Math.ceil(album.trackCount / 100) + 1; page++) {
       const data = await local(
-        "/library?kind=tracks&pageSize=100&compact=true&source=readonly&availableOnly=true&albumId=" +
+        "/library?kind=tracks&pageSize=100&compact=true&source=" +
+          source +
+          "&availableOnly=true&albumId=" +
           id +
           "&page=" +
           page,
@@ -167,12 +182,12 @@ export function client(db, api, settings = {}) {
         !Array.isArray(data.tracks) ||
         !Array.isArray(data.albums)
       )
-        throw new Problem("Invalid Main library response");
-      const main = data.albums.find((a) => String(a.id) === id);
+        throw new Problem("Invalid library response");
+      const match = data.albums.find((a) => String(a.id) === id);
       if (
-        main &&
-        main.releaseGroupMbid === e.rg &&
-        (!release || main.mbid === release)
+        match &&
+        match.releaseGroupMbid === e.rg &&
+        (!release || match.mbid === release)
       ) {
         for (const track of data.tracks) {
           const tags = track.metadata?.tags;
@@ -182,7 +197,7 @@ export function client(db, api, settings = {}) {
             !track.files?.some(
               (f) =>
                 String(f.albumId) === id &&
-                f.source === "readonly" &&
+                f.source === source &&
                 f.available === true,
             )
           )
@@ -196,7 +211,7 @@ export function client(db, api, settings = {}) {
       }
       if (!data.hasMore) return tracks.size;
     }
-    throw new Problem("Unexpected Main track pagination");
+    throw new Problem("Unexpected library track pagination");
   }
   async function duplicate(e) {
     delete e.progress;
@@ -231,19 +246,26 @@ export function client(db, api, settings = {}) {
         Number.isSafeInteger(have) &&
         have > 0
       ) {
-        const main = await countMain(album, e, release);
+        const { source, scanning } = await completionSource();
+        e.completionSource = source;
+        const managed = source === "aurral";
+        const name = managed ? "Aurral" : "Main";
+        const count = scanning
+          ? null
+          : await countFiles(album, e, release, source);
         e.progress =
-          have +
-          "/" +
-          total +
-          " available · " +
-          (main === null ? "Main scanning" : main + "/" + total + " in Main");
+          (managed ? "" : have + "/" + total + " available · ") +
+          (scanning ? name + " scanning" : count + "/" + total + " in " + name);
         if (
           album.trackListComplete === true &&
-          main === total &&
+          count === total &&
           have === total
         )
-          return "owned";
+          return managed ? "managed" : "owned";
+        if (managed)
+          return count !== null && count > 0 && count < total
+            ? "partial"
+            : "verifying";
         if (have < total) return "partial";
         return "importing";
       }
@@ -342,5 +364,5 @@ export function client(db, api, settings = {}) {
       jobs: r.jobIds,
     };
   }
-  return { metadata, duplicate, available, request };
+  return { metadata, duplicate, available, request, completionSource };
 }

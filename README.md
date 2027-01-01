@@ -27,9 +27,17 @@ Open an album for IDs, track progress, timing, request details and the last 20 e
 
 ## When an album is complete
 
-Only **Owned in Main** goes to completed history. Aurral must index Main as its sole readable read-only library. Set the Main folder to the path visible inside Aurral, for example `/data/main`. With multiple read-only folders the Aurral 3.5.2 API combines their results, so Wishlist holds completion for review. A scan in progress also defers completion.
+Choose **Settings → Plugins → Aurral Wishlist → Album completion**. This controls which files count for history. Aurral continues to handle requests and playback.
 
-After submission or an existing request match, Wishlist polls the local library at 15-minute intervals on scheduler sweeps. **Partially downloaded** shows how many tracks are available across all sources. **Awaiting Main import** means the working library may be complete but Main still lacks a verified set. Wishlist counts distinct tracks with available read-only files for this album, checks the release group and configured edition preference, rejects conflicting file tags and requires a complete indexed tracklist. If Beets has imported the album but the counts lag, let Aurral scan Main and choose Check now.
+| Mode | When an album moves to history |
+| --- | --- |
+| Automatic (default) | Uses the Aurral-managed library if no read-only folders or Main path are configured. Otherwise requires external completion. |
+| Aurral-managed library | All tracks are available in Aurral's own library. Use this when Aurral manages your music, including when you also browse external folders. No external folder or importer is required. |
+| External library (Main) | All tracks are available in the external library. Use this when Beets or another importer maintains your final collection. Working downloads alone never count. |
+
+For a mixed setup, pick an explicit mode. For external completion, set the Main folder to the path visible inside Aurral, for example `/data/main`. Aurral 3.5.2 groups all read-only folders together, so external verification needs exactly one readable folder. Missing or ambiguous folders block verification. After switching modes, use **Check due entries** or wait for the scheduler to recheck tracked albums, including retained history, without resubmitting requests.
+
+After submission or an existing request match, Wishlist checks progress on scheduler sweeps. **Owned in Aurral** and **Owned in Main** require a complete indexed tracklist and distinct available tracks from the selected source. Wishlist checks the release group and edition preference and rejects conflicting track tags. **Awaiting Aurral files** means the managed copy is unverified. **Awaiting Main import** means the working library may be complete but Main still lacks a verified set. If Beets has imported the album but the counts lag, let Aurral scan Main and choose Check now.
 
 **Edition mismatch** means the indexed album does not match the requested identity. The details show the conflicting release. A matching group alone can include a different tracklist. Compare both release IDs in MusicBrainz before changing anything. Wishlist rechecks the local match on the catalog interval without sending another request. If MusicBrainz moves the release to a different group, verify outstanding jobs first, then remove and re-add its release ID to refresh the cached group.
 
@@ -41,7 +49,8 @@ See [example settings](examples/settings.json). Configure them in Aurral.
 
 | Key | Default | Behavior |
 | --- | --- | --- |
-| mainFolder | blank | Use the sole read-only folder. Set an explicit path to require that exact folder. |
+| completion | auto | Choose `auto`, `aurral` or `readonly`. See [managed settings](examples/managed.json) and [external settings](examples/settings.json). |
+| mainFolder | blank | Require this path for external completion. Ignored in Aurral-managed mode. |
 | automatic | true | Submit eligible requests. When off, use Request album in the available entry. |
 | hours | 6 | Interval for normal checks, bounded to 0.25–8760 hours. Changes apply on the next check. |
 | exact | true | Wait for the requested edition. When off, delegate edition selection to Aurral. |

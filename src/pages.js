@@ -38,6 +38,14 @@ function details(db, e) {
     ["Status", labels[e.status]],
     ["Last result", e.result],
     ["Track progress", e.progress],
+    [
+      "Completion library",
+      e.completionSource === "aurral"
+        ? "Aurral"
+        : e.completionSource === "readonly"
+          ? "Main"
+          : null,
+    ],
     ["Conflicting release", e.conflict],
     ["Original ID", e.source],
     ["Release MBID", e.release || "No specific edition"],
@@ -153,7 +161,7 @@ export function page(input) {
         body:
           "Metadata checks resume after " +
           date(cooldown) +
-          ". Main checks continue.",
+          ". Local library checks continue.",
       });
     if (!history)
       sections.push({
@@ -200,7 +208,11 @@ export function page(input) {
         title: history ? "Wishlist history" : "Wishlist",
         label: entries.length + (history ? " completed" : " active"),
         detail:
-          "Automatic requests " +
+          "Completion: " +
+          ({ aurral: "Aurral", readonly: "External Main" }[
+            input.settings?.completion
+          ] || "Automatic") +
+          " · Automatic requests " +
           (input.settings?.automatic === false ? "off" : "on") +
           " · Last scheduler run " +
           date(db.get("tick")),

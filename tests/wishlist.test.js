@@ -72,14 +72,16 @@ beforeEach(() => {
         mbid: mock.edition || release,
         albumName: "Test edition",
       });
-    if (path.endsWith("/read-only-folders"))
+    if (path.endsWith("/read-only-folders")) {
+      mock.folderCalls = (mock.folderCalls || 0) + 1;
       return Response.json({
         folders: mock.folders || [{ path: "/main", readable: true }],
         scanning: !!mock.scanning,
       });
+    }
     if (path.endsWith("/library")) {
       const q = new URL(address).searchParams;
-      assert.equal(q.get("source"), "readonly");
+      assert.equal(q.get("source"), mock.expectedSource || "readonly");
       assert.equal(q.get("albumId"), "42");
       const page = Number(q.get("page"));
       const tracks = Array.from({ length: mock.main || 0 }, (_, index) => ({
@@ -87,7 +89,11 @@ beforeEach(() => {
         available: true,
         metadata: { tags: { mbReleaseId: mock.tag || release } },
         files: [
-          { albumId: 42, source: mock.source || "readonly", available: true },
+          {
+            albumId: 42,
+            source: mock.source || mock.expectedSource || "readonly",
+            available: true,
+          },
         ],
       }));
       return Response.json({
@@ -374,6 +380,62 @@ test("ambiguous Main folders fail closed, even after submission", async () => {
   await due();
   assert.equal(one().status, "review");
   assert.equal(posts.length, 1);
+});
+test("managed-only installation needs no external library", async () => {
+  mock.folders = [];
+  mock.expectedSource = "aurral";
+  await add();
+  holdings(3, 2, 2);
+  await due();
+  assert.equal(one().status, "partial");
+  assert.equal(one().progress, "2/3 in Aurral");
+  holdings(3, 3, 3);
+  await due();
+  assert.equal(one().status, "managed");
+  assert.equal(view("entry-1").header.label, "Owned in Aurral");
+  assert.equal(view("history").header.label, "1 completed");
+  assert.equal(posts.length, 1);
+});
+test("explicit managed mode ignores external folders and rejects external-only files", async () => {
+  ctx.settings = { completion: "aurral", mainFolder: "/main" };
+  mock.expectedSource = "aurral";
+  mock.source = "readonly";
+  holdings(2, 2, 2);
+  await add();
+  assert.equal(one().status, "verifying");
+  assert.equal(view("history").header.label, "0 completed");
+  mock.source = "aurral";
+  await due();
+  assert.equal(one().status, "managed");
+  assert.equal(mock.folderCalls, undefined);
+  assert.equal(posts.length, 0);
+});
+test("external mode and pinned path never fall back to managed downloads", async () => {
+  mock.folders = [];
+  holdings(3, 3, 3);
+  ctx.settings = { completion: "readonly" };
+  await add();
+  assert.equal(one().status, "review");
+  ctx.settings = { mainFolder: "/main" };
+  await act("check");
+  assert.equal(one().status, "review");
+  assert.equal(posts.length, 0);
+});
+test("changing libraries rechecks completed rows without re-requesting", async () => {
+  ctx.settings = { completion: "aurral" };
+  mock.expectedSource = "aurral";
+  holdings(3, 3, 3);
+  await add();
+  assert.equal(one().status, "managed");
+  ctx.settings = { completion: "readonly" };
+  mock.expectedSource = "readonly";
+  mock.main = 0;
+  await plugin.scheduled(ctx);
+  assert.equal(one().status, "importing");
+  mock.main = 3;
+  await due();
+  assert.equal(one().status, "owned");
+  assert.equal(posts.length, 0);
 });
 test("Main pagination and tracking continue during MusicBrainz cooldown", async () => {
   await add();

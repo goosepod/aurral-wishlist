@@ -1,4 +1,5 @@
 {
+  "completion": "readonly",
   "mainFolder": "/data/main",
   "automatic": true,
   "hours": 6,

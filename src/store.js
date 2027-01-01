@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync } from "node:fs";
 
 export const minute = 60000;
-export const done = ["owned"];
+export const done = ["owned", "managed"];
 
 export function open(folder) {
   const path = join(folder, "wishlist.sqlite");
@@ -65,7 +65,7 @@ export function open(folder) {
         e.tracking = true;
         e.status = "tracking";
         e.next = Date.now();
-        event(e, "Checking prior entry against Main");
+        event(e, "Checking prior entry against the selected library");
       }
       db.exec("PRAGMA user_version=2");
     });

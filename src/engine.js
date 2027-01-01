@@ -9,6 +9,8 @@ export const labels = {
   available: "Available",
   submitted: "Request submitted",
   owned: "Owned in Main",
+  managed: "Owned in Aurral",
+  verifying: "Awaiting Aurral files",
   partial: "Partially downloaded",
   importing: "Awaiting Main import",
   mismatch: "Edition mismatch",
@@ -177,6 +179,34 @@ export async function run(input, action = "scheduled") {
     const settings = input.settings || {};
     const api = client(db, input.api, settings);
     const started = Date.now();
+    // Reconcile prior matches on a settings change, without reopening acquisition.
+    const target = JSON.stringify([
+      settings.completion || "auto",
+      settings.mainFolder || "",
+    ]);
+    if (db.get("completionTarget") !== target)
+      db.write(() => {
+        for (const entry of db.list()) {
+          if (
+            !entry.tracking ||
+            entry.status === "paused" ||
+            entry.status === "uncertain"
+          )
+            continue;
+          if (
+            !db.get("completionTarget") &&
+            settings.completion !== "aurral" &&
+            settings.mainFolder
+          )
+            continue;
+          entry.status = "tracking";
+          entry.next = started;
+          delete entry.progress;
+          delete entry.completionSource;
+          db.event(entry, "Rechecking the selected library");
+        }
+        db.set("completionTarget", target);
+      });
     let queue = [],
       summary = "";
     if (action === "add") {

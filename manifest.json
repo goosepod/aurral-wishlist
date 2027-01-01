@@ -1,7 +1,7 @@
 {
   "id": "aurral-wishlist",
   "name": "Aurral Wishlist",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": 1,
   "test": true,
   "description": "Track MusicBrainz releases and request indexed albums through Aurral.",
@@ -18,10 +18,22 @@
   },
   "settings": [
     {
+      "key": "completion",
+      "label": "Album completion",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Automatic" },
+        { "value": "aurral", "label": "Aurral-managed library" },
+        { "value": "readonly", "label": "External library (Main)" }
+      ],
+      "help": "Automatic uses Aurral when no external folder is configured. Select a library explicitly for mixed setups."
+    },
+    {
       "key": "mainFolder",
       "label": "Main library folder inside Aurral",
       "type": "text",
-      "help": "Only this read-only library can complete entries. Leave blank to use the sole read-only library."
+      "help": "Optional path for external completion. Aurral-managed mode ignores this field."
     },
     {
       "key": "automatic",
