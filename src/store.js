@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync } from "node:fs";
 
 export const minute = 60000;
-export const done = ["submitted", "owned", "requested"];
+export const done = ["owned"];
 
 export function open(folder) {
   const path = join(folder, "wishlist.sqlite");
@@ -20,9 +20,8 @@ export function open(folder) {
     CREATE INDEX IF NOT EXISTS by_entry ON events(entry,id);
     CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT);
   `);
-  if (db.prepare("PRAGMA user_version").get().user_version > 1)
+  if (db.prepare("PRAGMA user_version").get().user_version > 2)
     throw Error("Newer Wishlist schema");
-  db.exec("PRAGMA user_version=1");
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const get = (key) =>
     db.prepare("SELECT value FROM state WHERE key=?").get(key)?.value;
@@ -55,6 +54,21 @@ export function open(folder) {
     console.info("#" + e.id, msg);
   }
   const token = randomUUID();
+  // v1 stopped polling at submission and counted files from all sources.
+  // Re-open those rows for observation only, including receipt-less matches.
+  if (db.prepare("PRAGMA user_version").get().user_version < 2)
+    transaction(() => {
+      if (db.prepare("PRAGMA user_version").get().user_version >= 2) return;
+      for (const row of db.prepare("SELECT * FROM entries").all()) {
+        const e = unpack(row);
+        if (!["owned", "requested", "submitted"].includes(e.status)) continue;
+        e.tracking = true;
+        e.status = "tracking";
+        e.next = Date.now();
+        event(e, "Checking prior entry against Main");
+      }
+      db.exec("PRAGMA user_version=2");
+    });
   function transaction(fn) {
     db.exec("BEGIN IMMEDIATE");
     try {

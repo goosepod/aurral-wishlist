@@ -73,7 +73,7 @@ async function json(url, headers, body) {
   if (!data) throw new Problem(name + " returned invalid JSON");
   return data;
 }
-export function client(db, api) {
+export function client(db, api, settings = {}) {
   async function lookup(kind, id) {
     const wait = Number(db.get("mbNext")) - Date.now();
     if (wait > 0) await sleep(Math.min(wait, 1500));
@@ -90,7 +90,7 @@ export function client(db, api) {
         "&fmt=json",
       {
         "User-Agent":
-          "AurralWishlist/0.1.0 (https://github.com/goosepod/aurral-wishlist)",
+          "AurralWishlist/0.2.0 (https://github.com/goosepod/aurral-wishlist)",
       },
     );
   }
@@ -133,19 +133,120 @@ export function client(db, api) {
       body,
     );
   }
+  async function countMain(album, e, release) {
+    const config = await local("/library/files/read-only-folders");
+    const folders = config.folders;
+    const root = String(settings.mainFolder || "")
+      .trim()
+      .replace(/\/+$/, "");
+    if (
+      !Array.isArray(folders) ||
+      folders.length !== 1 ||
+      !folders[0].path ||
+      folders[0].readable !== true ||
+      folders[0].insideLibraryFolder === true ||
+      (root && folders[0].path !== root)
+    )
+      throw new Problem(
+        "Cannot verify Main · check the sole read-only library folder",
+        "review",
+      );
+    if (config.scanning) return null;
+    const id = String(album.libraryAlbumId);
+    const tracks = new Set();
+    for (let page = 1; page <= Math.ceil(album.trackCount / 100) + 1; page++) {
+      const data = await local(
+        "/library?kind=tracks&pageSize=100&compact=true&source=readonly&availableOnly=true&albumId=" +
+          id +
+          "&page=" +
+          page,
+      );
+      if (
+        data.page !== page ||
+        typeof data.hasMore !== "boolean" ||
+        !Array.isArray(data.tracks) ||
+        !Array.isArray(data.albums)
+      )
+        throw new Problem("Invalid Main library response");
+      const main = data.albums.find((a) => String(a.id) === id);
+      if (
+        main &&
+        main.releaseGroupMbid === e.rg &&
+        (!release || main.mbid === release)
+      ) {
+        for (const track of data.tracks) {
+          const tags = track.metadata?.tags;
+          if (
+            !track.id ||
+            !track.available ||
+            !track.files?.some(
+              (f) =>
+                String(f.albumId) === id &&
+                f.source === "readonly" &&
+                f.available === true,
+            )
+          )
+            continue;
+          if (tags?.mbReleaseGroupId && tags.mbReleaseGroupId !== e.rg)
+            continue;
+          if (release && tags?.mbReleaseId && tags.mbReleaseId !== release)
+            continue;
+          tracks.add(String(track.id));
+        }
+      }
+      if (!data.hasMore) return tracks.size;
+    }
+    throw new Problem("Unexpected Main track pagination");
+  }
   async function duplicate(e) {
+    delete e.progress;
+    delete e.conflict;
     const mbids = [e.rg, e.release].filter(Boolean);
     const holdings = await local("/library/albums/lookup/batch", { mbids });
     if (typeof holdings !== "object" || Array.isArray(holdings))
       throw new Problem("Invalid library lookup");
-    const album = mbids.map((id) => holdings[id]).find(Boolean);
+    const album = holdings[e.release] || holdings[e.rg];
     if (album) {
+      const id = String(album.libraryAlbumId);
+      if (!/^\d+$/.test(id))
+        throw new Problem("Cannot verify indexed album", "review");
+      const detail = await local("/library/albums/" + id);
+      const release = settings.exact === false ? null : e.release;
       if (
-        album.trackFileCount > 0 &&
-        album.trackListComplete &&
-        album.trackFileCount >= album.trackCount
-      )
-        return "owned";
+        String(detail.id) !== id ||
+        detail.releaseGroupMbid !== e.rg ||
+        (release && detail.mbid !== release)
+      ) {
+        e.conflict =
+          (detail.albumName || "Unknown album").slice(0, 150) +
+          " · " +
+          (detail.mbid || "unverified edition");
+        return "mismatch";
+      }
+      const total = album.trackCount;
+      const have = album.trackFileCount;
+      if (
+        Number.isSafeInteger(total) &&
+        total > 0 &&
+        Number.isSafeInteger(have) &&
+        have > 0
+      ) {
+        const main = await countMain(album, e, release);
+        e.progress =
+          have +
+          "/" +
+          total +
+          " available · " +
+          (main === null ? "Main scanning" : main + "/" + total + " in Main");
+        if (
+          album.trackListComplete === true &&
+          main === total &&
+          have === total
+        )
+          return "owned";
+        if (have < total) return "partial";
+        return "importing";
+      }
       if (album.monitored) return "requested";
     }
     const requests = await local("/requests?refresh=1");

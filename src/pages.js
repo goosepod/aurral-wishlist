@@ -37,13 +37,20 @@ function details(db, e) {
   const facts = [
     ["Status", labels[e.status]],
     ["Last result", e.result],
+    ["Track progress", e.progress],
+    ["Conflicting release", e.conflict],
     ["Original ID", e.source],
     ["Release MBID", e.release || "No specific edition"],
     ["Release group MBID", e.rg || "Pending"],
     ["Date added", date(e.added)],
     ["Attempts", String(e.attempts)],
     ["Last check", date(e.last)],
-    ["Next check", date(e.next && Math.max(e.next, +db.get("cooldown") || 0))],
+    [
+      "Next check",
+      date(
+        e.next && Math.max(e.next, e.tracking ? 0 : +db.get("cooldown") || 0),
+      ),
+    ],
     [
       "Native request",
       receipt
@@ -102,12 +109,10 @@ function details(db, e) {
       {
         type: "text",
         title: "Recent activity",
-        items: db
-          .history(e.id)
-          .map((r) => ({
-            label: date(r.time),
-            value: r.message.slice(0, 490),
-          })),
+        items: db.history(e.id).map((r) => ({
+          label: date(r.time),
+          value: r.message.slice(0, 490),
+        })),
       },
     ],
   };
@@ -145,7 +150,10 @@ export function page(input) {
       sections.push({
         type: "text",
         title: "Service cooldown",
-        body: "Checks resume after " + date(cooldown),
+        body:
+          "Metadata checks resume after " +
+          date(cooldown) +
+          ". Main checks continue.",
       });
     if (!history)
       sections.push({
@@ -169,19 +177,16 @@ export function page(input) {
       sections.push({
         type: "cards",
         title: history ? "Completed" : "On your wishlist",
-        items: entries
-          .slice(offset, offset + 24)
-          .map((e) => ({
-            ...link("entry-" + e.id, title(e)),
-            label: labels[e.status],
-            detail: byline(e).slice(0, 290),
-            meta: (labels[e.status] + " · " + e.attempts + " checks").slice(
-              0,
-              110,
-            ),
-            artworkUrl: art(e),
-            actions: controls(e),
-          })),
+        items: entries.slice(offset, offset + 24).map((e) => ({
+          ...link("entry-" + e.id, title(e)),
+          label: labels[e.status],
+          detail: byline(e).slice(0, 290),
+          meta: (
+            e.progress || labels[e.status] + " · " + e.attempts + " checks"
+          ).slice(0, 110),
+          artworkUrl: art(e),
+          actions: controls(e),
+        })),
       });
     else
       sections.push({

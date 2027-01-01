@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Keep submissions and partial downloads active until all tracks are verified in Main.
+- Show separate availability and Main counts, import status and edition conflicts.
+- Recheck previous history without replaying requests. Preserve submission receipts.
+- Add an optional Main folder setting and continue tracking during metadata cooldowns.
+
 ## 0.1.0
 
 - Added a native administrator wishlist, completed history and per-entry diagnostics.

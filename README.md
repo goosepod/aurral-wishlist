@@ -23,7 +23,17 @@ https://musicbrainz.org/release/aea2fe8b-dc0e-4f04-aa32-c684413fbc94
 
 Add runs in the background. Refresh after completion. Exact IDs are skipped immediately. Different IDs can appear as pending until MusicBrainz resolves their relationship. One resolved entry is allowed per group. A specific edition can refine a generic pending entry. Later conflicting editions are recorded as aliases and keep the first selection. To change a pending selection, remove the entry and add the desired release.
 
-Open an album for IDs, timing, request details and the last 20 events. Check now runs immediately subject to cooldown. Check due entries processes only due work. Pause stops automatic checks, resume checks again and remove deletes local details and events. These actions do not cancel Aurral jobs. Completed history includes owned albums, existing requests and accepted submissions. An accepted request can have zero jobs and does not imply successful acquisition.
+Open an album for IDs, track progress, timing, request details and the last 20 events. Check now runs immediately subject to cooldown. Check due entries processes only due work. Pause stops automatic checks, resume checks again and remove deletes local details and events. These actions do not cancel Aurral jobs.
+
+## When an album is complete
+
+Only **Owned in Main** goes to completed history. Aurral must index Main as its sole readable read-only library. Set the Main folder to the path visible inside Aurral, for example `/data/main`. With multiple read-only folders the Aurral 3.5.2 API combines their results, so Wishlist holds completion for review. A scan in progress also defers completion.
+
+After submission or an existing request match, Wishlist polls the local library at 15-minute intervals on scheduler sweeps. **Partially downloaded** shows how many tracks are available across all sources. **Awaiting Main import** means the working library may be complete but Main still lacks a verified set. Wishlist counts distinct tracks with available read-only files for this album, checks the release group and configured edition preference, rejects conflicting file tags and requires a complete indexed tracklist. If Beets has imported the album but the counts lag, let Aurral scan Main and choose Check now.
+
+**Edition mismatch** means the indexed album does not match the requested identity. The details show the conflicting release. A matching group alone can include a different tracklist. Compare both release IDs in MusicBrainz before changing anything. Wishlist rechecks the local match on the catalog interval without sending another request. If MusicBrainz moves the release to a different group, verify outstanding jobs first, then remove and re-add its release ID to refresh the cached group.
+
+On upgrade from 0.1.0, previous history entries return to the active list for a library check. Run Check due entries or wait for the scheduler. Tracking entries cannot submit a new request if a prior match disappears. Back up before migrating. To roll back to 0.1.0, restore its matching database and reconcile any subsequent requests.
 
 ## Settings
 
@@ -31,6 +41,7 @@ See [example settings](examples/settings.json). Configure them in Aurral.
 
 | Key | Default | Behavior |
 | --- | --- | --- |
+| mainFolder | blank | Use the sole read-only folder. Set an explicit path to require that exact folder. |
 | automatic | true | Submit eligible requests. When off, use Request album in the available entry. |
 | hours | 6 | Interval for normal checks, bounded to 0.25–8760 hours. Changes apply on the next check. |
 | exact | true | Wait for the requested edition. When off, delegate edition selection to Aurral. |
@@ -51,7 +62,7 @@ SQLite serializes mutations using a renewable lease and unique group key. Before
 ## Operations and troubleshooting
 
 - **Awaiting indexing or edition** means the catalog lacks a verified tracklist. Check the MusicBrainz links. A genuine MusicBrainz 404 for the input is retried at the normal interval.
-- **Overload or network error** retries after 15, 30, 60, 120, 240 and then 360 minutes with up to one minute of jitter. Retry-After can extend this. Overload pauses the queue. Direct 503 responses can include global or search-shed diagnostics. Aurral may hide upstream headers.
+- **Overload or network error** retries after 15, 30, 60, 120, 240 and then 360 minutes with up to one minute of jitter. Retry-After can extend this. Metadata cooldowns allow local tracking checks to continue. Direct 503 responses can include global or search-shed diagnostics. Aurral may hide upstream headers.
 - **API access required** means check plugin permissions and safe mode, then Check now. **Review library match** means inspect partial holdings or ambiguous prior requests before continuing.
 - **Busy** means an action or sweep holds the writer lease. Retry after it finishes. After a crash allow three minutes for expiry. Pages remain readable.
 - Check the last scheduler run in the header and the Aurral log under `plugin:aurral-wishlist`. Missing artwork may mean the archive has no cover.

@@ -8,7 +8,11 @@ export const labels = {
   paused: "Paused",
   available: "Available",
   submitted: "Request submitted",
-  owned: "Already owned",
+  owned: "Owned in Main",
+  partial: "Partially downloaded",
+  importing: "Awaiting Main import",
+  mismatch: "Edition mismatch",
+  tracking: "Awaiting library update",
   requested: "Already requested",
   error: "Metadata or network error",
   overload: "Service overloaded",
@@ -29,6 +33,18 @@ async function check(db, api, e, settings, manual, resolveOnly = false) {
     Math.max(0.25, Math.min(8760, Number(settings.hours) || 6)) * 60 * minute;
   const write = (fn) => db.write(fn);
   const log = (msg) => write(() => db.event(e, msg));
+  function observe(status, receipt) {
+    e.tracking = true;
+    if (status === "mismatch")
+      return finish(
+        status,
+        "Different library release · " + e.conflict + " · no request sent",
+        interval,
+      );
+    if (status === "requested" && receipt?.status === "submitted")
+      status = "submitted";
+    return finish(status, e.progress || labels[status], 15 * minute);
+  }
   function finish(status, msg = labels[status], delay = interval) {
     e.status = status;
     e.next = delay && !terminal(e) ? Date.now() + delay : null;
@@ -53,6 +69,7 @@ async function check(db, api, e, settings, manual, resolveOnly = false) {
             meta.release &&
             !other.release &&
             !terminal(other) &&
+            !other.tracking &&
             !db.receipt(other.rg)
           ) {
             Object.assign(other, meta);
@@ -76,20 +93,17 @@ async function check(db, api, e, settings, manual, resolveOnly = false) {
       if (resolveOnly) return;
     }
     const receipt = db.receipt(e.rg);
-    if (receipt?.status === "submitted")
-      return finish("submitted", "Previous submission found");
-    if (receipt) {
-      const existing = await api.duplicate(e);
-      return existing
-        ? finish(existing, "Reconciled with Aurral · " + labels[existing])
-        : finish(
-            "uncertain",
-            "Check Aurral before clearing the submission hold",
-            0,
-          );
-    }
     const existing = await api.duplicate(e);
-    if (existing) return finish(existing);
+    if (existing) return observe(existing, receipt);
+    if (receipt?.status === "submitted") return observe("submitted", receipt);
+    if (receipt) {
+      return finish(
+        "uncertain",
+        "Check Aurral before clearing the submission hold",
+        0,
+      );
+    }
+    if (e.tracking) return observe("tracking");
     const release = settings.exact === false ? null : e.release;
     const available = await api.available(e, release);
     if (available !== "available")
@@ -102,7 +116,7 @@ async function check(db, api, e, settings, manual, resolveOnly = false) {
     log("Catalog and tracks available");
     if (settings.automatic === false && !manual) return finish("available");
     const duplicate = await api.duplicate(e);
-    if (duplicate) return finish(duplicate);
+    if (duplicate) return observe(duplicate);
     // Commit the intent before any network write. Never replay an unresolved intent.
     write(() => {
       if (db.receipt(e.rg)) throw Error("Submission already recorded");
@@ -114,12 +128,13 @@ async function check(db, api, e, settings, manual, resolveOnly = false) {
     write(() => {
       db.record(e.rg, { ...result, release });
       e.status = "submitted";
-      e.next = null;
+      e.tracking = true;
+      e.next = Date.now() + 15 * minute;
       db.event(e, "Aurral accepted · " + result.jobs.length + " jobs");
     });
   } catch (err) {
     const intent = e.rg && db.receipt(e.rg);
-    if (intent)
+    if (intent?.status === "uncertain")
       return finish("uncertain", "Submission hold · " + err.message, interval);
     if (err.state === "missing") {
       if (!e.rg)
@@ -137,7 +152,10 @@ async function check(db, api, e, settings, manual, resolveOnly = false) {
         err.delay || 0,
         Math.min(360, 15 * 2 ** (e.failures - 1)) * minute,
       ) + Math.floor(Math.random() * minute);
-    e.next = ["auth", "review"].includes(e.status) ? null : Date.now() + delay;
+    e.next =
+      ["auth", "review"].includes(e.status) && !e.tracking
+        ? null
+        : Date.now() + delay;
     write(() => {
       if (e.status === "overload" || err.delay) db.set("cooldown", e.next);
       db.event(
@@ -156,8 +174,8 @@ export async function run(input, action = "scheduled") {
   const db = open(input.dataFolder);
   try {
     if (!db.claim()) return answer("Wishlist is busy. Try again shortly.");
-    const api = client(db, input.api);
     const settings = input.settings || {};
+    const api = client(db, input.api, settings);
     const started = Date.now();
     let queue = [],
       summary = "";
@@ -213,6 +231,7 @@ export async function run(input, action = "scheduled") {
         }
         db.write(() => {
           db.clear(e.rg);
+          e.tracking = false;
           e.status = "paused";
           e.next = null;
           db.event(e, "Admin cleared hold · resume when ready");
@@ -255,11 +274,14 @@ export async function run(input, action = "scheduled") {
     }
     let count = 0;
     for (const e of queue) {
-      if (+db.get("cooldown") > Date.now())
-        return answer(
-          summary +
-            "Service cooldown active. Pending entries will retry automatically.",
-        );
+      if (+db.get("cooldown") > Date.now() && !e.tracking) {
+        if (queue.length === 1)
+          return answer(
+            summary +
+              "Service cooldown active. Pending entries will retry automatically.",
+          );
+        continue;
+      }
       if (Date.now() - started > 8 * minute) break;
       await check(db, api, e, settings, action === "request");
       if (terminal(e) && settings.retain === false)

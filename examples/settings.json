@@ -1,4 +1,5 @@
 {
+  "mainFolder": "/data/main",
   "automatic": true,
   "hours": 6,
   "exact": true,

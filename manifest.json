@@ -1,7 +1,7 @@
 {
   "id": "aurral-wishlist",
   "name": "Aurral Wishlist",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": 1,
   "test": true,
   "description": "Track MusicBrainz releases and request indexed albums through Aurral.",
@@ -17,6 +17,12 @@
     }
   },
   "settings": [
+    {
+      "key": "mainFolder",
+      "label": "Main library folder inside Aurral",
+      "type": "text",
+      "help": "Only this read-only library can complete entries. Leave blank to use the sole read-only library."
+    },
     {
       "key": "automatic",
       "label": "Request available albums automatically",
