@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import plugin from "../index.js";
+import manifest from "../manifest.json" with { type: "json" };
 import { open, minute } from "../src/store.js";
 import { parse } from "../src/client.js";
 import { DatabaseSync } from "node:sqlite";
@@ -44,6 +45,7 @@ beforeEach(() => {
     const path = new URL(address).pathname;
     if (path.startsWith("/ws/")) {
       assert.equal(options.headers["X-Api-Key"], undefined);
+      assert.equal(options.headers["User-Agent"].split(" ")[0], "AurralWishlist/" + manifest.version);
       reads++;
       if (mock.mb) return mock.mb();
       if (path.endsWith("/release/" + rg))

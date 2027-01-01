@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import manifest from "../manifest.json" with { type: "json" };
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export function parse(text) {
@@ -90,7 +91,7 @@ export function client(db, api, settings = {}) {
         "&fmt=json",
       {
         "User-Agent":
-          "AurralWishlist/0.3.0 (https://github.com/goosepod/aurral-wishlist)",
+          `AurralWishlist/${manifest.version} (https://github.com/goosepod/aurral-wishlist)`,
       },
     );
   }

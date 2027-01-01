@@ -1,20 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version=$(node -p "require('./manifest.json').version")
-tag=${RELEASE_TAG:-v$version}
+tag=${RELEASE_TAG:-v$(node -p "require('./manifest.json').version")}
 if [[ ! $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
   echo "Expected a version tag such as v1.2.3 or v1.2.3-rc.1" >&2
   exit 1
 fi
-if [[ $tag != "v$version" || $(node -p "require('./package.json').version") != "$version" ]]; then
-  echo "Tag, manifest.json and package.json versions must agree" >&2
-  exit 1
-fi
+version=${tag#v}
 
 mkdir -p dist
 archive="dist/aurral-wishlist-$tag.zip"
-git archive --format=zip --output="$archive" HEAD -- manifest.json index.js src
+metadata=$(mktemp -d dist/metadata.XXXXXXXX)
+node --input-type=module - "$version" "$metadata" <<'NODE'
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const [version, directory] = process.argv.slice(2);
+for (const name of ["manifest.json", "package.json"]) {
+  const data = JSON.parse(readFileSync(name, "utf8"));
+  data.version = version;
+  writeFileSync(join(directory, name), JSON.stringify(data, null, 2) + "\n");
+}
+NODE
+# git archive reads tracked files from HEAD. Add the two generated files at the ZIP root.
+git archive --format=zip --output="$archive" \
+  --add-file="$metadata/manifest.json" --add-file="$metadata/package.json" \
+  HEAD -- index.js src
 temp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/wishlist.XXXXXXXX")
 unzip -q "$archive" -d "$temp"
 cp -R tests "$temp/"
@@ -24,8 +34,11 @@ cp -R tests "$temp/"
     import assert from "node:assert/strict";
     import plugin from "./index.js";
     import manifest from "./manifest.json" with { type: "json" };
+    import pkg from "./package.json" with { type: "json" };
     assert.equal(manifest.id, "aurral-wishlist");
     assert.equal("v" + manifest.version, process.argv[1]);
+    assert.equal(pkg.version, manifest.version);
+    console.log("Verified packaged manifest.json and package.json at", manifest.version);
     for (const action of manifest.actions) assert.equal(typeof plugin.actions[action.id], "function");
   ' "$tag"
   node --test

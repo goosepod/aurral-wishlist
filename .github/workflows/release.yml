@@ -5,6 +5,11 @@ on:
     tags:
       - 'v[0-9]*.[0-9]*.[0-9]*'
   workflow_dispatch:
+    inputs:
+      test_tag:
+        description: "Optional version tag to simulate, e.g. v0.4.0 (no publishing)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -28,9 +33,9 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
-      - name: Validate version and test the packaged plugin
+      - name: Set versions from the tag and test the packaged plugin
         env:
-          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.test_tag || '' }}
         run: bash .github/scripts/package.sh
       - name: Publish the tested ZIP to GitHub Releases
         if: github.event_name == 'push' && github.ref_type == 'tag'

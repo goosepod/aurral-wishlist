@@ -100,11 +100,13 @@ SQLite serializes mutations using a renewable lease and unique group key. Before
 
 ### Publish a release
 
-1. Set the same version in `manifest.json` and `package.json`, update the MusicBrainz User-Agent in `src/client.js`, and add a matching heading such as `## 0.4.0` to `CHANGELOG.md`.
-2. Commit and push the changes. For a dry run, open [Release Aurral Wishlist](https://github.com/goosepod/aurral-wishlist/actions/workflows/release.yml) under **Actions** and choose **Run workflow** on the release branch. Manual runs only build and test.
-3. From the release commit, create and push a matching tag. For example, for version 0.4.0 run `git tag -a v0.4.0 -m "Aurral Wishlist v0.4.0"` followed by `git push origin v0.4.0`.
+1. Commit and push your changes. To include release notes, add a matching heading such as `## 0.4.0` to `CHANGELOG.md`.
+2. For an optional dry run, open [Release Aurral Wishlist](https://github.com/goosepod/aurral-wishlist/actions/workflows/release.yml), choose **Run workflow** and enter the tag to simulate. Manual runs only build and test.
+3. Tag the release commit and push the tag. For example, run `git tag -a v0.4.0 -m "Aurral Wishlist v0.4.0"` followed by `git push origin v0.4.0`.
 
-The workflow checks the tag against both version files, packages the runtime files and runs the tests against the extracted ZIP. A successful tag push publishes one ZIP with install instructions and the matching changelog entry. Prerelease tags such as `v0.4.0-rc.1` stay off the stable update channel. Use a new version for each release so Aurral detects the change.
+The tag sets the version in the release ZIP's `manifest.json` and `package.json`. For example, `v0.4.0` produces version `0.4.0`. The MusicBrainz User-Agent reads the manifest version. No manual version edits are required. The workflow leaves the source checkout and Git history unchanged, so use the attached plugin ZIP for offline installation.
+
+The workflow tests the extracted ZIP before publishing it with install instructions and the matching changelog entry. Prerelease tags such as `v0.4.0-rc.1` stay off the stable update channel. Use a new version for each release so Aurral detects the change.
 
 ### Test locally
 
