@@ -2,7 +2,9 @@
 
 Track new MusicBrainz albums until Aurral can resolve their tracks. Wishlist submits a native album request and leaves acquisition, tagging and importing to your existing workflow.
 
-## Install
+## Install in Aurral
+
+**Settings → Plugins → Install from link** accepts the repository URL. Use this link to receive future stable updates directly in Aurral. No manual ZIP download is required.
 
 Tested on Aurral 3.5.2 (plugin API 1, Node 26). Requires native plugin pages, admin API access, schedules, outbound HTTPS and Node's built-in SQLite. No additional service or runtime packages are needed.
 
@@ -95,6 +97,16 @@ SQLite serializes mutations using a renewable lease and unique group key. Before
 - **Recovery** requires disabling the plugin before restoring code and data with original ownership. Reconcile requests made since the backup before enabling automatic submissions. Older backups may lack receipts. Never edit Aurral's database.
 
 ## Development
+
+### Publish a release
+
+1. Set the same version in `manifest.json` and `package.json`, update the MusicBrainz User-Agent in `src/client.js`, and add a matching heading such as `## 0.4.0` to `CHANGELOG.md`.
+2. Commit and push the changes. For a dry run, open [Release Aurral Wishlist](https://github.com/goosepod/aurral-wishlist/actions/workflows/release.yml) under **Actions** and choose **Run workflow** on the release branch. Manual runs only build and test.
+3. From the release commit, create and push a matching tag. For example, for version 0.4.0 run `git tag -a v0.4.0 -m "Aurral Wishlist v0.4.0"` followed by `git push origin v0.4.0`.
+
+The workflow checks the tag against both version files, packages the runtime files and runs the tests against the extracted ZIP. A successful tag push publishes one ZIP with install instructions and the matching changelog entry. Prerelease tags such as `v0.4.0-rc.1` stay off the stable update channel. Use a new version for each release so Aurral detects the change.
+
+### Test locally
 
 Run `node --test` from the repository root on Node 26. The tests use temporary SQLite databases and mocked HTTP. They never send a live album request. For a deployment smoke test, turn automatic requests off, add a release and its group, confirm one item, pause and resume it, restart Aurral gracefully and compare details and history. Verify unrelated jobs before restoring settings.
 
