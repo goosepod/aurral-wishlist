@@ -6,11 +6,26 @@ Track new MusicBrainz albums until Aurral can resolve their tracks. Wishlist sub
 
 Tested on Aurral 3.5.2 (plugin API 1, Node 26). Requires native plugin pages, admin API access, schedules, outbound HTTPS and Node's built-in SQLite. No additional service or runtime packages are needed.
 
-1. Copy `manifest.json`, `index.js` and the entire `src/` directory into `<dataDir>/plugins/aurral-wishlist/`. In Docker, use the persistent volume mounted at `/config`. Keep the directory readable by the Aurral user.
-2. Open **Settings → Plugins → Aurral Wishlist**. Allow the API, schedule, page and actions. For a dry run, disable automatic requests before adding entries. Enable the plugin and run **Test** to check API configuration and local storage.
-3. As an administrator, open **Library → Wishlist** or `/plugins/aurral-wishlist/home`. Pin the page using Aurral's navigation controls if desired. The list is shared by administrators. Background requests use Aurral's plugin admin identity.
+1. As an administrator, open **Settings → Plugins → Install from link**.
+2. Paste the repository URL below into **Link** and select **Check**.
+
+   ```text
+   https://github.com/goosepod/aurral-wishlist
+   ```
+
+3. Review the version and permissions for **Aurral Wishlist**, then select **Install**. Allow the API, schedule, page and actions.
+4. Choose your [completion mode](#when-an-album-is-complete). For a dry run, disable automatic requests before adding entries. Enable the plugin and run **Test**.
+5. Open **Library → Wishlist** or `/plugins/aurral-wishlist/home`. Pin the page using Aurral's navigation controls if desired. The list is shared by administrators. Background requests use Aurral's plugin admin identity.
 
 Aurral plugins are trusted server code. Only install reviewed releases. Never put an API key in the plugin folder. Aurral supplies a local credential at runtime.
+
+## Update through Aurral
+
+Aurral saves the repository URL and periodically checks the [latest stable release](https://github.com/goosepod/aurral-wishlist/releases/latest). When an update appears under **Settings → Plugins**, review the changes and select **Update**. A version-specific ZIP link stays pinned to that release.
+
+If you previously copied the plugin folder manually, use **Install from link** with the repository URL above. Choose **Update from** when offered. If Aurral 3.5.2 shows **Installed** for the same version, repeat when the next version ships. Keep the existing installation in place. Uninstalling can delete Wishlist data.
+
+For offline installation, extract the [release ZIP](https://github.com/goosepod/aurral-wishlist/releases/latest) into `<dataDir>/plugins/aurral-wishlist/` so that `manifest.json`, `index.js` and `src/` are directly inside that folder. Manual copies require manual updates until linked.
 
 ## Add releases
 
@@ -76,7 +91,7 @@ SQLite serializes mutations using a renewable lease and unique group key. Before
 - **Busy** means an action or sweep holds the writer lease. Retry after it finishes. After a crash allow three minutes for expiry. Pages remain readable.
 - Check the last scheduler run in the header and the Aurral log under `plugin:aurral-wishlist`. Missing artwork may mean the archive has no cover.
 - **Backup** the entire `<dataDir>/plugin-data/aurral-wishlist/` folder with Wishlist disabled and idle, including `wishlist.sqlite`. This is separate from Aurral's internal database. Aurral uninstall can delete plugin data. Keep backups private.
-- **Upgrade** by disabling the plugin, backing up, replacing only the plugin code, enabling and testing. Verify pages, scheduled runs and API compatibility with automatic submission off when updating Aurral. Its plugin contract is in beta.
+- **Upgrade** after backing up the plugin data. Use the linked update procedure above and run **Test** afterward. Verify pages, scheduled runs and API compatibility with automatic submission off when updating Aurral. Its plugin contract is in beta.
 - **Recovery** requires disabling the plugin before restoring code and data with original ownership. Reconcile requests made since the backup before enabling automatic submissions. Older backups may lack receipts. Never edit Aurral's database.
 
 ## Development
