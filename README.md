@@ -1,0 +1,66 @@
+# Aurral Wishlist
+
+Track new MusicBrainz albums until Aurral can resolve their tracks. Wishlist submits a native album request and leaves acquisition, tagging and importing to your existing workflow.
+
+## Install
+
+Tested on Aurral 3.5.2 (plugin API 1, Node 26). Requires native plugin pages, admin API access, schedules, outbound HTTPS and Node's built-in SQLite. No additional service or runtime packages are needed.
+
+1. Copy `manifest.json`, `index.js` and the entire `src/` directory into `<dataDir>/plugins/aurral-wishlist/`. In Docker, use the persistent volume mounted at `/config`. Keep the directory readable by the Aurral user.
+2. Open **Settings → Plugins → Aurral Wishlist**. Allow the API, schedule, page and actions. For a dry run, disable automatic requests before adding entries. Enable the plugin and run **Test** to check API configuration and local storage.
+3. As an administrator, open **Library → Wishlist** or `/plugins/aurral-wishlist/home`. Pin the page using Aurral's navigation controls if desired. The list is shared by administrators. Background requests use Aurral's plugin admin identity.
+
+Aurral plugins are trusted server code. Only install reviewed releases. Never put an API key in the plugin folder. Aurral supplies a local credential at runtime.
+
+## Add releases
+
+Paste MusicBrainz release or release group URLs, bare MBIDs, or a mixture separated by spaces, commas or semicolons. The native field accepts 2,000 characters and the parser caps batches at 100 items. A malformed token rejects the batch. Example inputs for a single album follow.
+
+```text
+https://musicbrainz.org/release/aea2fe8b-dc0e-4f04-aa32-c684413fbc94
+382aaa60-a5e9-41df-9fd5-32ca7d2637f6
+```
+
+Add runs in the background. Refresh after completion. Exact IDs are skipped immediately. Different IDs can appear as pending until MusicBrainz resolves their relationship. One resolved entry is allowed per group. A specific edition can refine a generic pending entry. Later conflicting editions are recorded as aliases and keep the first selection. To change a pending selection, remove the entry and add the desired release.
+
+Open an album for IDs, timing, request details and the last 20 events. Check now runs immediately subject to cooldown. Check due entries processes only due work. Pause stops automatic checks, resume checks again and remove deletes local details and events. These actions do not cancel Aurral jobs. Completed history includes owned albums, existing requests and accepted submissions. An accepted request can have zero jobs and does not imply successful acquisition.
+
+## Settings
+
+See [example settings](examples/settings.json). Configure them in Aurral.
+
+| Key | Default | Behavior |
+| --- | --- | --- |
+| automatic | true | Submit eligible requests. When off, use Request album in the available entry. |
+| hours | 6 | Interval for normal checks, bounded to 0.25–8760 hours. Changes apply on the next check. |
+| exact | true | Wait for the requested edition. When off, delegate edition selection to Aurral. |
+| retain | true | Keep newly completed entries. Turning this off removes them on completion and preserves submission receipts. |
+
+Wishlist checks on add, then uses Aurral's 15-minute scheduler with persisted due times. Allow one scheduler interval of drift. Work left after eight minutes continues on a later sweep. Paused entries, authorization failures, ambiguous holdings and unresolved outcomes may require intervention. There is no retry count limit.
+
+## Request safety
+
+MusicBrainz lookups use entity IDs and a descriptive User-Agent. Raw IDs try release first and try group only on 404. Successful metadata stays in SQLite. Direct lookups start at least 1.2 seconds apart under normal clock conditions. Other applications sharing your IP have their own traffic. Cover Art Archive images use Aurral's image proxy.
+
+The plugin checks Aurral's batch library lookup and request history, verifies editions and tracks, then rechecks duplicates before POSTing to `/api/library/albums/request`. Aurral can group pressings with identical tracklists. An unlisted pressing needs positive track-level identification. Edition preference cannot guarantee which files a download provider returns. Holdings outside Aurral's index cannot be detected reliably.
+
+SQLite serializes mutations using a renewable lease and unique group key. Before transmitting a request the plugin commits an intent. Successful responses create durable receipts, even after removal. Aurral has no native idempotency key. Concurrent submissions by outside clients cannot be made atomic with the plugin.
+
+**Submission uncertain** means the outcome could not be verified. Check Aurral's library, request history and jobs, then use Check now to reconcile. Wishlist will not automatically replay an unresolved POST. Only after confirming no request was accepted, use Review hold after the three-minute safety window, then Resume. Do not clear a hold solely because a job is slow.
+
+## Operations and troubleshooting
+
+- **Awaiting indexing or edition** means the catalog lacks a verified tracklist. Check the MusicBrainz links. A genuine MusicBrainz 404 for the input is retried at the normal interval.
+- **Overload or network error** retries after 15, 30, 60, 120, 240 and then 360 minutes with up to one minute of jitter. Retry-After can extend this. Overload pauses the queue. Direct 503 responses can include global or search-shed diagnostics. Aurral may hide upstream headers.
+- **API access required** means check plugin permissions and safe mode, then Check now. **Review library match** means inspect partial holdings or ambiguous prior requests before continuing.
+- **Busy** means an action or sweep holds the writer lease. Retry after it finishes. After a crash allow three minutes for expiry. Pages remain readable.
+- Check the last scheduler run in the header and the Aurral log under `plugin:aurral-wishlist`. Missing artwork may mean the archive has no cover.
+- **Backup** the entire `<dataDir>/plugin-data/aurral-wishlist/` folder with Wishlist disabled and idle, including `wishlist.sqlite`. This is separate from Aurral's internal database. Aurral uninstall can delete plugin data. Keep backups private.
+- **Upgrade** by disabling the plugin, backing up, replacing only the plugin code, enabling and testing. Verify pages, scheduled runs and API compatibility with automatic submission off when updating Aurral. Its plugin contract is in beta.
+- **Recovery** requires disabling the plugin before restoring code and data with original ownership. Reconcile requests made since the backup before enabling automatic submissions. Older backups may lack receipts. Never edit Aurral's database.
+
+## Development
+
+Run `node --test` from the repository root on Node 26. The tests use temporary SQLite databases and mocked HTTP. They never send a live album request. For a deployment smoke test, turn automatic requests off, add a release and its group, confirm one item, pause and resume it, restart Aurral gracefully and compare details and history. Verify unrelated jobs before restoring settings.
+
+The [upstream plugin contract](https://github.com/lklynet/aurral/blob/HEAD/backend/services/plugins/plugin-api.md) and [MusicBrainz rate limits](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) are useful references.

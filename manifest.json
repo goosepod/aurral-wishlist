@@ -1,0 +1,106 @@
+{
+  "id": "aurral-wishlist",
+  "name": "Aurral Wishlist",
+  "version": "0.1.0",
+  "api": 1,
+  "test": true,
+  "description": "Track MusicBrainz releases and request indexed albums through Aurral.",
+  "repository": "https://github.com/goosepod/aurral-wishlist",
+  "uses": ["MusicBrainz", "Cover Art Archive", "Aurral library and requests"],
+  "apiAccess": true,
+  "schedule": "15m",
+  "pages": {
+    "home": {
+      "title": "Wishlist",
+      "page": "home",
+      "description": "Follow missing albums and editions."
+    }
+  },
+  "settings": [
+    {
+      "key": "automatic",
+      "label": "Request available albums automatically",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "hours",
+      "label": "Hours between catalog checks",
+      "type": "number",
+      "default": 6
+    },
+    {
+      "key": "exact",
+      "label": "Wait for the requested edition",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "retain",
+      "label": "Show completed entries in history",
+      "type": "boolean",
+      "default": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "add",
+      "label": "Add releases",
+      "target": "page",
+      "admin": true,
+      "background": true
+    },
+    {
+      "id": "due",
+      "label": "Check due entries",
+      "target": "page",
+      "admin": true,
+      "background": true
+    },
+    {
+      "id": "check",
+      "label": "Check now",
+      "target": "page",
+      "admin": true
+    },
+    {
+      "id": "pause",
+      "label": "Pause",
+      "target": "page",
+      "admin": true
+    },
+    {
+      "id": "resume",
+      "label": "Resume",
+      "target": "page",
+      "admin": true
+    },
+    {
+      "id": "remove",
+      "label": "Remove",
+      "target": "page",
+      "admin": true,
+      "confirm": {
+        "message": "Remove this entry? Existing requests and duplicate protection remain."
+      }
+    },
+    {
+      "id": "request",
+      "label": "Request album",
+      "target": "page",
+      "admin": true,
+      "confirm": {
+        "message": "Submit this album to Aurral?"
+      }
+    },
+    {
+      "id": "resolve",
+      "label": "Confirm no request was sent",
+      "target": "page",
+      "admin": true,
+      "confirm": {
+        "message": "Only continue after checking Aurral and confirming no request was accepted. Allow another submission?"
+      }
+    }
+  ]
+}
